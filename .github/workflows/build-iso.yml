@@ -1,0 +1,23 @@
+name: Construire Sentinelle OS (ISO)
+
+on:
+  workflow_dispatch:        # bouton « Run workflow » dans l'onglet Actions (marche depuis un téléphone)
+
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Libérer de la place disque
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
+          df -h /
+      - name: Compiler le noyau Linux et construire l'ISO
+        run: sudo bash linux-os/build_linux_os.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentinelle-os-iso
+          path: |
+            linux-os/sentinelle-os.iso
+            linux-os/sentinelle-os.iso.sha256

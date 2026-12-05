@@ -1,0 +1,7 @@
+#!/bin/sh
+# Session X : pas de gestionnaire de fenêtres — Sentinelle OS EST le bureau.
+xsetroot -solid '#05070d' 2>/dev/null
+xset s off -dpms s noblank 2>/dev/null
+export SENTINELLE_LIVE=1
+cd /opt/sentinelle
+exec python3 /opt/sentinelle/sentinelle_os.py --fast

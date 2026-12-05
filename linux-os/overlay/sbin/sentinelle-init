@@ -1,0 +1,60 @@
+#!/bin/sh
+# Sentinelle OS — PID 1 du système installé : prépare la machine puis lance le bureau Sentinelle OS en plein écran.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=linux LANG=C.UTF-8
+mount -t devpts devpts /dev/pts 2>/dev/null || { mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; }
+mount -t tmpfs tmpfs /run 2>/dev/null; mkdir -p /run/lock /tmp; mount -t tmpfs tmpfs /tmp 2>/dev/null
+hostname sentinelle
+log() { echo "[sentinelle] $*" > /dev/console; }
+
+# périphériques
+if [ -x /lib/systemd/systemd-udevd ]; then
+    /lib/systemd/systemd-udevd --daemon 2>/dev/null
+    udevadm trigger --action=add 2>/dev/null; udevadm settle --timeout=10 2>/dev/null
+fi
+# modules utiles au bureau et au réseau
+for m in simpledrm bochs virtio_gpu vmwgfx drm_kms_helper evdev usbhid hid_generic atkbd psmouse e1000 e1000e r8169 virtio_net nf_tables; do modprobe $m 2>/dev/null; done
+
+# réseau : DHCP en arrière-plan sur toute interface filaire (busybox udhcpc)
+ip link set lo up
+mkdir -p /usr/share/udhcpc
+cat > /usr/share/udhcpc/default.script <<'SCRIPT'
+#!/bin/sh
+case "$1" in
+ bound|renew)
+  ip addr flush dev "$interface" 2>/dev/null
+  ip addr add "$ip/${mask:-24}" dev "$interface"
+  [ -n "$router" ] && ip route replace default via ${router%% *} dev "$interface"
+  : > /etc/resolv.conf
+  for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done;;
+esac
+SCRIPT
+chmod +x /usr/share/udhcpc/default.script
+for dev in /sys/class/net/*; do
+    name=$(basename "$dev"); [ "$name" = lo ] && continue
+    ip link set "$name" up 2>/dev/null
+    (busybox udhcpc -i "$name" -s /usr/share/udhcpc/default.script -q -n >/dev/null 2>&1 &)
+done
+
+# mode diagnostic : « sentinelle.selftest » sur la ligne de commande du noyau
+if grep -q sentinelle.selftest /proc/cmdline; then
+    sleep 6
+    python3 /opt/sentinelle/selftest.py 2>&1 | tee /dev/console /dev/ttyS0 2>/dev/null
+    sync; busybox poweroff -f
+fi
+
+# bureau : si X s'arrête (déconnexion), on éteint proprement ; « reboot » est demandé via un fichier marqueur
+ACTION=poweroff
+while true; do
+    log "démarrage du bureau Sentinelle OS"
+    rm -f /run/sentinelle-action
+    xinit /opt/sentinelle/start-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset -quiet >/var/log/xorg-session.log 2>&1
+    [ -f /run/sentinelle-action ] && ACTION=$(cat /run/sentinelle-action)
+    [ "$ACTION" = shell ] && { /bin/sh -l < /dev/console > /dev/console 2>&1; continue; }
+    break
+done
+log "arrêt du système ($ACTION)"
+sync
+case "$ACTION" in
+    reboot) busybox reboot -f;;
+    *) busybox poweroff -f;;
+esac

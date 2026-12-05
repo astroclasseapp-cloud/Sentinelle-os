@@ -1,0 +1,158 @@
+{
+  "rules": [
+    {
+      "id": "wannacry-content",
+      "name": "Indicateur textuel WannaCry",
+      "extensions": [],
+      "all_of": [],
+      "any_of": [
+        "wanna cry",
+        "wannacry",
+        "@wanadecryptor@",
+        "tasksche.exe",
+        ".wncry"
+      ],
+      "severity": "Élevée",
+      "score": 85
+    },
+    {
+      "id": "shadow-delete",
+      "name": "Suppression des sauvegardes Windows",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [],
+      "any_of": [
+        "vssadmin delete shadows",
+        "wmic shadowcopy delete",
+        "wbadmin delete catalog"
+      ],
+      "severity": "Élevée",
+      "score": 85
+    },
+    {
+      "id": "defender-tamper",
+      "name": "Désactivation de Microsoft Defender",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [],
+      "any_of": [
+        "-disablerealtimemonitoring $true",
+        "add-mppreference -exclusionpath"
+      ],
+      "severity": "Élevée",
+      "score": 80
+    },
+    {
+      "id": "mimikatz",
+      "name": "Commandes de vol d'identifiants",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [],
+      "any_of": [
+        "sekurlsa::logonpasswords",
+        "invoke-mimikatz",
+        "lsadump::sam"
+      ],
+      "severity": "Critique",
+      "score": 95
+    },
+    {
+      "id": "amsi-bypass",
+      "name": "Contournement d'AMSI",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [
+        "amsiutils",
+        "amsiinitfailed"
+      ],
+      "any_of": [],
+      "severity": "Élevée",
+      "score": 90
+    },
+    {
+      "id": "certutil-download",
+      "name": "Téléchargement via certutil",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [
+        "certutil",
+        "-urlcache",
+        "http"
+      ],
+      "any_of": [],
+      "severity": "Élevée",
+      "score": 75
+    },
+    {
+      "id": "mshta-remote",
+      "name": "Script distant via mshta",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [],
+      "any_of": [
+        "mshta http",
+        "mshta.exe http"
+      ],
+      "severity": "Élevée",
+      "score": 75
+    },
+    {
+      "id": "run-key",
+      "name": "Ajout au démarrage de Windows",
+      "extensions": [
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".bat",
+        ".cmd",
+        ".hta"
+      ],
+      "all_of": [
+        "currentversion\\run"
+      ],
+      "any_of": [
+        "reg add",
+        "new-itemproperty",
+        "regwrite"
+      ],
+      "severity": "Moyenne",
+      "score": 55
+    }
+  ]
+}
