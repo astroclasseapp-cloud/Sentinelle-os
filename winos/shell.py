@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import calendar
 import os
+import threading
 import subprocess
 import sys
 import time
@@ -71,6 +72,7 @@ class Shell:
         self.root.bind_all("<Control-Escape>", lambda _e: self.toggle("start"))
         self.root.after(800, self._take_focus)
         self.root.after(1500, self._tick)
+        self.root.after(30000, self._auto_update_check)
 
     def _load_wallpaper(self):
         """Fond choisi dans les Paramètres : style généré, ou image perso recadrée pour remplir l'écran."""
@@ -463,6 +465,27 @@ class Shell:
         self.config["shell"] = name
         save_config(self.config)
         self._power("session")
+
+    # ------------------------------------------------------------------ mises à jour automatiques
+    def _auto_update_check(self) -> None:
+        """Vérifie en arrière-plan (au démarrage puis toutes les 6 h) s'il existe une version plus récente et prévient par une notification."""
+        self.root.after(6 * 3600 * 1000, self._auto_update_check)
+        if not self.config.get("auto_update", True):
+            return
+
+        def work() -> None:
+            from .apps import updates
+            try:
+                release = updates.fetch_latest(updates.configured_repo())
+            except OSError:
+                return  # pas de réseau ou aucune release publique : silence, on réessaiera
+            tag = str(release.get("tag_name", ""))
+            if tag and updates.is_newer(tag, updates.current_version()) and tag != self.config.get("update_notified"):
+                self.config["update_notified"] = tag
+                save_config(self.config)
+                self._on_notification({"app": "Windows Update", "summary": "Mise à jour disponible",
+                                       "body": f"Sentinelle OS {tag} est disponible. Ouvrez Mises à jour pour l'installer.", "timeout": 9000})
+        threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------------------------ toasts
     def _on_notification(self, note: dict) -> None:
