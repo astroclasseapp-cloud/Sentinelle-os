@@ -745,7 +745,7 @@ class ToolsTab(Tab):
         )
         for title, buttons in groups:
             tk.Label(
-                self, text=f" ▓▒░ {title.upper()} ", anchor="w", bg=self.ui["PANEL_ALT"],
+                self, text=(f" ▓▒░ {title.upper()} " if self.ui.get("IS_HACKER", True) else f"  {title.capitalize()}"), anchor="w", bg=self.ui["PANEL_ALT"],
                 fg=self.ui["TEXT"], font=(self.ui["MONO"], 9, "bold"),
             ).pack(fill="x", padx=8, pady=(8, 0))
             for button in self.bar(buttons):

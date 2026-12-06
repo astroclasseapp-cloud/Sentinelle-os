@@ -1,0 +1,5 @@
+#!/bin/sh
+# Écran bleu de secours : démarre un X minimal avec winos.apps.crashscreen
+export HOME=/root PYTHONPATH=/opt/sentinelle SENTINELLE_CONFIG=/root/.config/sentinelle
+cd /opt/sentinelle
+exec xinit /usr/bin/python3 -m winos.apps crashscreen "SESSION_CRASH_LOOP" -- /usr/bin/Xorg :1 vt1 -nolisten tcp -noreset -quiet >/var/log/xorg-crash.log 2>&1

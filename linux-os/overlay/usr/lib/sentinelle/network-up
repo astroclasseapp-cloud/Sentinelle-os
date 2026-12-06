@@ -1,0 +1,22 @@
+#!/bin/sh
+# Réseau : DHCP (busybox udhcpc) sur chaque interface filaire. Lancé en arrière-plan par sentinelle-init.
+mkdir -p /usr/share/udhcpc
+cat > /usr/share/udhcpc/default.script <<'SCRIPT'
+#!/bin/sh
+case "$1" in
+ bound|renew)
+  ip addr flush dev "$interface" 2>/dev/null
+  ip addr add "$ip/${mask:-24}" dev "$interface"
+  [ -n "$router" ] && ip route replace default via ${router%% *} dev "$interface"
+  : > /etc/resolv.conf
+  for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done;;
+esac
+SCRIPT
+chmod +x /usr/share/udhcpc/default.script
+for dev in /sys/class/net/*; do
+    name=$(basename "$dev")
+    [ "$name" = lo ] && continue
+    ip link set "$name" up 2>/dev/null
+    busybox udhcpc -i "$name" -s /usr/share/udhcpc/default.script -q -n -t 5 >/dev/null 2>&1 &
+done
+wait

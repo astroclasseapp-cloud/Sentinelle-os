@@ -1,7 +1,41 @@
 #!/bin/sh
-# Session X : pas de gestionnaire de fenêtres — Sentinelle OS EST le bureau.
-xsetroot -solid '#05070d' 2>/dev/null
+# Session X de Sentinelle OS. Lit ~/.config/sentinelle/shell.json :
+#   "shell": "windows" (défaut) -> openbox + bureau Windows 11
+#   "shell": "hacker"           -> bureau Sentinelle d'origine, sans gestionnaire de fenêtres
+xsetroot -solid '#0b3d91' 2>/dev/null
 xset s off -dpms s noblank 2>/dev/null
+setxkbmap fr 2>/dev/null
 export SENTINELLE_LIVE=1
+export PYTHONPATH=/opt/sentinelle
+export SENTINELLE_CONFIG=/root/.config/sentinelle
 cd /opt/sentinelle
-exec python3 /opt/sentinelle/sentinelle_os.py --fast
+
+SHELL_MODE=$(python3 - <<'PY'
+import json, os
+try:
+    print(json.load(open("/root/.config/sentinelle/shell.json")).get("shell", "windows"))
+except Exception:
+    print("windows")
+PY
+)
+
+if [ "$SHELL_MODE" = "hacker" ]; then
+    exec python3 /opt/sentinelle/sentinelle_os.py --fast
+fi
+
+# Bus de session (notifications, Wine, VSCodium)
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-launch >/dev/null 2>&1; then
+    eval "$(dbus-launch --sh-syntax)"
+    export DBUS_SESSION_BUS_ADDRESS
+fi
+
+openbox --config-file /opt/sentinelle/openbox-rc.xml &
+sleep 1
+# Compositeur : ombres, coins arrondis, fondus (s'il échoue, le bureau reste utilisable sans effets)
+if command -v picom >/dev/null 2>&1; then
+    picom --config /opt/sentinelle/picom.conf >/dev/kmsg 2>&1 &
+fi
+if command -v stalonetray >/dev/null 2>&1; then
+    stalonetray --geometry 1x1+3000+3000 --icon-size 16 --window-type dock --skip-taskbar --kludges force_icons_size >/dev/null 2>&1 &
+fi
+exec python3 -m winos.shell >/dev/kmsg 2>&1

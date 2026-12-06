@@ -5,6 +5,9 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
+ls /dev/fb* /dev/dri/* > /dev/kmsg 2>&1
+[ -x /bin/sn-splash ] && /bin/sn-splash 2>/dev/kmsg &
+SPLASH=$!
 echo "[sentinelle] noyau $(uname -r) démarré" > /dev/kmsg 2>/dev/null
 for m in loop squashfs overlay isofs sr_mod cdrom ahci sd_mod virtio_blk virtio_pci usb_storage xhci_pci ehci_pci uhci_hcd nvme; do modprobe $m 2>/dev/null; done
 
@@ -27,14 +30,15 @@ while [ $n -lt 20 ]; do
     mdev -s 2>/dev/null
 done
 if [ -z "$MEDIA" ]; then
+    kill $SPLASH 2>/dev/null
     echo "[sentinelle] ERREUR : média Sentinelle introuvable. Shell de secours." >&2
     exec sh
 fi
 mkdir -p /ro /rw /newroot
-mount -t squashfs -o loop,ro /media/sentinelle/system.squashfs /ro || { echo "squashfs impossible"; exec sh; }
+mount -t squashfs -o loop,ro /media/sentinelle/system.squashfs /ro || { kill $SPLASH 2>/dev/null; echo "squashfs impossible"; exec sh; }
 mount -t tmpfs -o size=75% tmpfs /rw
 mkdir -p /rw/upper /rw/work
-mount -t overlay overlay -o lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work /newroot || { echo "overlay impossible"; exec sh; }
+mount -t overlay overlay -o lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work /newroot || { kill $SPLASH 2>/dev/null; echo "overlay impossible"; exec sh; }
 mkdir -p /newroot/run/media /newroot/proc /newroot/sys /newroot/dev
 mount --move /media /newroot/run/media
 mount --move /proc /newroot/proc

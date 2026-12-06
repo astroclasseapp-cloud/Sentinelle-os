@@ -27,7 +27,7 @@ from terminal_widgets import Console, TerminalProgress
 from authenticode import AuthenticodeResult, verify_authenticode
 from behavior_guard import MutationBurstGuard
 from diagnostics import collect_diagnostics
-from hacker_widgets import HackerBanner
+from hacker_widgets import HackerBanner, Win11Header
 from folder_monitor import FileChange, FolderMonitor
 from history import ScanHistory
 from local_rules import RULES_FILE, load_local_rules
@@ -49,18 +49,19 @@ from scanner import (
 )
 
 
-# Thème « terminal » noir, blanc et bleu
-BG = "#000000"
-PANEL = "#000000"
-PANEL_ALT = "#081a2b"
-TEXT = "#ffffff"
-MUTED = "#8cc4ec"
-ACCENT = "#1e9bf0"
-WARNING = "#ffffff"
-DANGER = "#ffffff"
-HOVER = "#12507f"
-BORDER = "#1e9bf0"
-MONO = "Consolas" if sys.platform == "win32" else "DejaVu Sans Mono"
+# Thème : win11 (par défaut) ou hacker, voir themes.py
+import themes
+
+THEME = themes.current()
+IS_HACKER = THEME["name"] == "hacker"
+BG, PANEL, PANEL_ALT, TEXT, MUTED = THEME["BG"], THEME["PANEL"], THEME["PANEL_ALT"], THEME["TEXT"], THEME["MUTED"]
+ACCENT, WARNING, DANGER, HOVER, BORDER = THEME["ACCENT"], THEME["WARNING"], THEME["DANGER"], THEME["HOVER"], THEME["BORDER"]
+BAR_BG, BAR_FG, BTN_BG, BTN_FG = THEME["BAR_BG"], THEME["BAR_FG"], THEME["BTN_BG"], THEME["BTN_FG"]
+SEL_BG, SEL_FG, HEAD_BG, HEAD_FG, DISABLED = THEME["SEL_BG"], THEME["SEL_FG"], THEME["HEAD_BG"], THEME["HEAD_FG"], THEME["DISABLED"]
+MONO = THEME["MONO"]
+
+
+PANE_TITLES = {"scan": "Analyse", "sysinfo": "Informations système", "journalctl -f": "Journal", "résultats": "Résultats"}
 
 
 class SentinelleApp:
@@ -256,7 +257,7 @@ class SentinelleApp:
             rowheight=24, font=(MONO, 9), **flat,
         )
         style.configure(
-            "Treeview.Heading", background=TEXT, foreground="#0b6fb8",
+            "Treeview.Heading", background=HEAD_BG, foreground=HEAD_FG,
             relief="flat", font=(MONO, 9, "bold"), **flat,
         )
         style.map("Treeview", background=[("selected", HOVER)])
@@ -282,13 +283,13 @@ class SentinelleApp:
             "TNotebook", background=BG, tabmargins=(0, 0, 0, 0), **flat,
         )
         style.configure(
-            "TNotebook.Tab", background=PANEL_ALT, foreground=TEXT, padding=(11, 3),
+            "TNotebook.Tab", background=PANEL_ALT, foreground=TEXT, padding=(11, 3) if IS_HACKER else (16, 7),
             font=(MONO, 9, "bold"), **flat,
         )
         style.map(
             "TNotebook.Tab",
-            background=[("selected", TEXT), ("active", HOVER)],
-            foreground=[("selected", "#0b6fb8")],
+            background=[("selected", SEL_BG), ("active", HOVER)],
+            foreground=[("selected", SEL_FG)],
             padding=[("selected", (11, 3))], expand=[("selected", (0, 0, 0, 0))],
         )
         self.root.option_add("*TCombobox*Listbox.background", BG)
@@ -299,20 +300,20 @@ class SentinelleApp:
         shell.pack(fill="both", expand=True, padx=8, pady=6)
 
         # Barre d'état, comme dans un gestionnaire de fenêtres en mosaïque.
-        topbar = tk.Frame(shell, bg=TEXT)
+        topbar = tk.Frame(shell, bg=BAR_BG)
         topbar.pack(fill="x", pady=(0, 6))
         tk.Label(
-            topbar, text=" >_ root ", bg=ACCENT, fg=BG, font=(MONO, 10, "bold"),
+            topbar, text=" >_ root " if IS_HACKER else "  Sécurité Sentinelle  ", bg=ACCENT, fg="#000000", font=(MONO, 10, "bold"),
         ).pack(side="left")
         self.mode_text = tk.StringVar()
         self.set_guard_state(False)
         tk.Label(
             topbar, textvariable=self.mode_text,
-            bg=TEXT, fg=BG, font=(MONO, 9, "bold"),
+            bg=BAR_BG, fg=BAR_FG, font=(MONO, 9, "bold"),
         ).pack(side="left")
         self.clock = tk.StringVar()
         tk.Label(
-            topbar, textvariable=self.clock, bg=TEXT, fg=BG, font=(MONO, 9, "bold"),
+            topbar, textvariable=self.clock, bg=BAR_BG, fg=BAR_FG, font=(MONO, 9, "bold"),
         ).pack(side="right", padx=8)
         self.status_label = tk.Label(
             topbar, textvariable=self.status, bg=PANEL_ALT, fg=ACCENT,
@@ -321,20 +322,20 @@ class SentinelleApp:
         self.status_label.pack(side="right")
         self._tick_clock()
 
-        self.banner = HackerBanner(shell, MONO)
+        self.banner = HackerBanner(shell, MONO) if IS_HACKER else Win11Header(shell)
         self.banner.pack(fill="x", pady=(0, 6))
         self.root.bind("<F11>", self._toggle_fullscreen)
         self.root.bind("<Escape>", lambda _e: self.root.attributes("-fullscreen", False))
 
         # Ligne de commande en bas de l'écran.
-        prompt_row = tk.Frame(shell, bg=TEXT)
+        prompt_row = tk.Frame(shell, bg=BAR_BG)
         prompt_row.pack(side="bottom", fill="x", pady=(5, 0))
         tk.Label(
-            prompt_row, text="[root@sentinelle ~]#", bg=TEXT, fg=BG,
+            prompt_row, text="[root@sentinelle ~]#" if IS_HACKER else "Console  ›", bg=BAR_BG, fg=BAR_FG,
             font=(MONO, 11, "bold"),
         ).pack(side="left", padx=(8, 6), pady=3)
         self.command_entry = tk.Entry(
-            prompt_row, bg=TEXT, fg=BG, insertbackground=BG, insertwidth=9,
+            prompt_row, bg=BAR_BG, fg=BAR_FG, insertbackground=BAR_FG, insertwidth=9,
             relief="flat", font=(MONO, 11, "bold"),
             selectbackground=BG, selectforeground=TEXT,
         )
@@ -351,7 +352,7 @@ class SentinelleApp:
         self.notebook = ttk.Notebook(shell)
         self.notebook.pack(fill="both", expand=True)
         scan_tab = tk.Frame(self.notebook, bg=BG)
-        self.notebook.add(scan_tab, text="1:scan")
+        self.notebook.add(scan_tab, text="1:scan" if IS_HACKER else "Analyse")
 
         top = tk.Frame(scan_tab, bg=BG)
         top.pack(fill="x", pady=(4, 0))
@@ -359,8 +360,8 @@ class SentinelleApp:
         scan_pane.master.pack(side="left", fill="both", expand=True)
         info_pane = self._pane(top, "sysinfo")
         info_pane.master.pack(side="left", fill="y", padx=(6, 0))
-        info_pane.master.configure(bg=TEXT)
-        info_pane.configure(bg=TEXT)
+        info_pane.master.configure(bg=BAR_BG)
+        info_pane.configure(bg=BAR_BG)
         self.metric_labels = [
             self._metric_card(info_pane, label, value, color)
             for label, value, color in (
@@ -376,7 +377,7 @@ class SentinelleApp:
             "shell   : sentinelle 0.9",
         ):
             tk.Label(
-                info_pane, text=line, bg=TEXT, fg=BG, font=(MONO, 9),
+                info_pane, text=line, bg=BAR_BG, fg=BAR_FG, font=(MONO, 9),
             ).pack(anchor="w")
 
         modes = tk.Frame(scan_pane, bg=BG)
@@ -389,12 +390,13 @@ class SentinelleApp:
             ("./defender", self._start_defender),
         )):
             button = self._button(modes, label, command)
-            background = ACCENT if column == 0 else TEXT
+            background = ACCENT if column == 0 else BTN_BG
+            foreground = "#000000" if column == 0 else BTN_FG
             button.configure(
-                bg=background, fg=BG, activebackground=BG, activeforeground=TEXT,
+                bg=background, fg=foreground, activebackground=BG, activeforeground=TEXT,
                 font=(MONO, 12, "bold"), pady=7,
             )
-            self._invert_on_hover(button, background, BG)
+            self._invert_on_hover(button, background, foreground)
             button.grid(row=0, column=column, sticky="ew", padx=(0, 6))
             modes.columnconfigure(column, weight=1)
             self.mode_buttons.append(button)
@@ -408,7 +410,7 @@ class SentinelleApp:
             ("démarrage", lambda: self.open_tab("démarrage")),
             ("audit", lambda: self.open_tab("système")),
         )):
-            button = self._button(shortcuts, label, command, ACCENT)
+            button = self._button(shortcuts, label, command, ACCENT if IS_HACKER else TEXT)
             button.grid(row=0, column=column, sticky="ew", padx=(0, 6))
             shortcuts.columnconfigure(column, weight=1)
 
@@ -585,8 +587,8 @@ class SentinelleApp:
         ):
             self.table.heading(key, text=title)
             self.table.column(key, width=width, minwidth=50, stretch=stretch)
-        self.table.tag_configure("Critique", background=TEXT, foreground=BG)
-        self.table.tag_configure("Élevée", background=ACCENT, foreground=BG)
+        self.table.tag_configure("Critique", background=DANGER if not IS_HACKER else TEXT, foreground="#000000")
+        self.table.tag_configure("Élevée", background=ACCENT, foreground="#000000")
         self.table.tag_configure("Moyenne", foreground=MUTED)
         scrollbar = ttk.Scrollbar(
             table_frame, orient="vertical", command=self.table.yview
@@ -598,12 +600,12 @@ class SentinelleApp:
 
         self.theme = {
             "BG": BG, "PANEL_ALT": PANEL_ALT, "TEXT": TEXT, "MUTED": MUTED,
-            "ACCENT": ACCENT, "HOVER": HOVER, "MONO": MONO,
+            "ACCENT": ACCENT, "HOVER": HOVER, "MONO": MONO, "IS_HACKER": IS_HACKER,
         }
         for number, tab_class in enumerate(TAB_CLASSES, start=2):
             tab = tab_class(self.notebook, self)
             self.tabs[tab_class.title] = tab
-            self.notebook.add(tab, text=f"{number}:{tab_class.title}")
+            self.notebook.add(tab, text=f"{number}:{tab_class.title}" if IS_HACKER else tab_class.title.capitalize())
         self.notebook.bind("<<NotebookTabChanged>>", self._tab_changed)
         for number in range(1, len(TAB_CLASSES) + 2):
             self.root.bind(
@@ -616,8 +618,9 @@ class SentinelleApp:
         """Panneau encadré avec un titre ; renvoie la zone de contenu."""
         border = tk.Frame(parent, bg=BG, highlightthickness=1, highlightbackground=BORDER)
         tk.Label(
-            border, text=f" ▓▒░ {title.upper()} ", bg=ACCENT, fg=BG, anchor="w",
-            font=(MONO, 9, "bold"),
+            border, text=f" ▓▒░ {title.upper()} " if IS_HACKER else f"  {PANE_TITLES.get(title.lower(), title.capitalize())}",
+            bg=ACCENT if IS_HACKER else PANEL, fg=BG if IS_HACKER else TEXT, anchor="w",
+            font=(MONO, 9, "bold") if IS_HACKER else (MONO, 11, "bold"), pady=0 if IS_HACKER else 6,
         ).pack(fill="x")
         body = tk.Frame(border, bg=BG)
         body.pack(fill="both", expand=True, padx=8, pady=5)
@@ -627,13 +630,26 @@ class SentinelleApp:
     def _button(
         parent: tk.Widget, text: str, command, color: str = TEXT
     ) -> tk.Button:
+        label = themes.label(text, THEME)
+        if IS_HACKER:
+            button = tk.Button(
+                parent, text=label, command=command, bg=PANEL_ALT, fg=color,
+                activebackground=color, activeforeground=BG, disabledforeground=DISABLED,
+                relief="flat", borderwidth=0, padx=4, pady=3, cursor="hand2",
+                font=(MONO, 9, "bold"), highlightthickness=0,
+            )
+            SentinelleApp._invert_on_hover(button, PANEL_ALT, color)
+            return button
+        accent = color == ACCENT
+        base = ACCENT if accent else BTN_BG
+        fore = "#000000" if accent else (color if color not in (TEXT, BG) else BTN_FG)
         button = tk.Button(
-            parent, text=f"[ {text} ]", command=command, bg=PANEL_ALT, fg=color,
-            activebackground=color, activeforeground=BG, disabledforeground="#3f6482",
-            relief="flat", borderwidth=0, padx=4, pady=3, cursor="hand2",
-            font=(MONO, 9, "bold"), highlightthickness=0,
+            parent, text=label, command=command, bg=base, fg=fore, activebackground=HOVER, activeforeground=TEXT,
+            disabledforeground=DISABLED, relief="flat", borderwidth=0, padx=12, pady=6, cursor="hand2",
+            font=(MONO, 9), highlightthickness=1, highlightbackground=BORDER, highlightcolor=BORDER,
         )
-        SentinelleApp._invert_on_hover(button, PANEL_ALT, color)
+        button.bind("<Enter>", lambda _e: str(button.cget("state")) != "disabled" and button.configure(bg=HOVER if not accent else "#7fd7ff"))
+        button.bind("<Leave>", lambda _e: button.configure(bg=base))
         return button
 
     @staticmethod
@@ -654,13 +670,13 @@ class SentinelleApp:
     ) -> tk.Label:
         """Compteur noir sur fond blanc ; les chiffres sont affichés en grand."""
         big = label != "état"
-        row = tk.Frame(parent, bg=TEXT)
+        row = tk.Frame(parent, bg=BAR_BG)
         row.pack(anchor="w", fill="x")
         tk.Label(
-            row, text=f"{label.upper():<9}", bg=TEXT, fg=BG, font=(MONO, 9, "bold"),
+            row, text=f"{label.upper():<9}", bg=BAR_BG, fg=BAR_FG, font=(MONO, 9, "bold"),
         ).pack(side="left")
         value_label = tk.Label(
-            row, text=value, bg=TEXT, fg="#0b6fb8",
+            row, text=value, bg=BAR_BG, fg=SEL_FG,
             font=(MONO, 20 if big else 9, "bold"), width=10 if big else 22,
             anchor="w", pady=0,
         )
@@ -845,7 +861,7 @@ class SentinelleApp:
 
     def set_guard_state(self, active: bool) -> None:
         self.mode_text.set(
-            f"  tty1  |  protection en direct : {'ACTIVE' if active else 'arrêtée'}"
+            (f"  tty1  |  protection en direct : {'ACTIVE' if active else 'arrêtée'}" if IS_HACKER else f"  Protection en temps réel : {'activée' if active else 'désactivée'}")
         )
 
     def scan_from_tab(self, paths: tuple[Path, ...], name: str) -> None:

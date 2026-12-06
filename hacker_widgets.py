@@ -107,3 +107,28 @@ class HackerBanner(tk.Canvas):
         if self._job is not None:
             self.after_cancel(self._job)
             self._job = None
+
+
+class Win11Header(tk.Frame):
+    """En-tête du thème Windows 11 : bouclier, nom et état de protection (remplace la pluie hexadécimale)."""
+
+    def __init__(self, parent: tk.Widget) -> None:
+        super().__init__(parent, bg="#2b2b2b", highlightthickness=1, highlightbackground="#3b3b3b")
+        self.enabled = True
+        self.slow = False
+        self._image = None
+        try:
+            from PIL import ImageTk
+            from winos import render
+            self._image = ImageTk.PhotoImage(render.icon("shield", 64))
+        except Exception:  # hors Sentinelle OS : pas d'icône, le texte suffit
+            self._image = None
+        if self._image is not None:
+            tk.Label(self, image=self._image, bg="#2b2b2b").pack(side="left", padx=(16, 12), pady=10)
+        box = tk.Frame(self, bg="#2b2b2b")
+        box.pack(side="left", pady=10)
+        tk.Label(box, text="Sécurité Sentinelle", bg="#2b2b2b", fg="#ffffff", font=("Inter", 18, "bold")).pack(anchor="w")
+        tk.Label(box, text="Protection antivirus et contre les menaces", bg="#2b2b2b", fg="#b8b8b8", font=("Inter", 10)).pack(anchor="w")
+
+    def toggle(self) -> bool:
+        return True

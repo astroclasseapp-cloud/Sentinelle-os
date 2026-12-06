@@ -1,0 +1,10 @@
+#!/bin/sh
+# Session graphique de Sentinelle OS (lancée par sentinelle-init).
+# Bus de messages (notifications), serveur X, gestionnaire de fenêtres, puis le shell choisi dans les Paramètres.
+export HOME=/root
+export SENTINELLE_LIVE=1
+export XDG_RUNTIME_DIR=/run/user/0
+mkdir -p "$XDG_RUNTIME_DIR" /root/.config/sentinelle
+chmod 700 "$XDG_RUNTIME_DIR"
+exec xinit /opt/sentinelle/start-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset -quiet \
+    >/var/log/xorg-session.log 2>&1
