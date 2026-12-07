@@ -533,6 +533,14 @@ class Shell:
         except tk.TclError:
             pass
 
+    def _signal_ready(self) -> None:
+        """Dit à l'écran de chargement que la barre des tâches est dessinée."""
+        self.root.update_idletasks()
+        try:
+            Path(os.environ.get("SENTINELLE_READY", "/run/sentinelle-ready")).write_text("1")
+        except OSError:
+            pass
+
     def _tick(self) -> None:
         try:
             self._draw_taskbar()
@@ -540,6 +548,7 @@ class Shell:
             self.root.after(2000, self._tick)
 
     def mainloop(self) -> None:
+        self.root.after(300, self._signal_ready)
         self.root.mainloop()
 
 

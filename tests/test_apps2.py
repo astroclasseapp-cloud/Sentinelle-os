@@ -138,3 +138,24 @@ class StorageAndUpdateTest(unittest.TestCase):
                           {"name": "evil.squashfs", "browser_download_url": "https://evil.example/x.squashfs"}]}
         self.assertEqual(updates.pick_system_asset(rel)["name"], "system.squashfs")
         self.assertIsNone(updates.pick_system_asset({"assets": [rel["assets"][1]]}))
+
+
+class OobeTest(unittest.TestCase):
+    def test_validation(self):
+        from winos.apps import oobe
+        self.assertIsNone(oobe.validate_name("Robin"))
+        self.assertIsNotNone(oobe.validate_name(""))
+        self.assertIsNotNone(oobe.validate_name("a/b;rm"))
+        self.assertIsNone(oobe.validate_password("", ""))
+        self.assertIsNotNone(oobe.validate_password("abc", "abc"))
+        self.assertIsNotNone(oobe.validate_password("abcd", "abce"))
+        self.assertIsNone(oobe.validate_password("abcd", "abcd"))
+
+    def test_hash_roundtrip_and_config(self):
+        from winos.apps import oobe
+        stored = oobe.hash_password("secret", salt=b"0123456789abcdef")
+        self.assertTrue(oobe.check_password("secret", stored))
+        self.assertFalse(oobe.check_password("Secret", stored))
+        self.assertNotIn("secret", stored)
+        cfg = oobe.build_config({"theme": "dark"}, "fr", "Europe/Paris", " Robin ", "")
+        self.assertTrue(cfg["oobe_done"] and cfg["username"] == "Robin" and cfg["password_hash"] == "" and cfg["theme"] == "dark")

@@ -18,6 +18,9 @@ CONFIG_FILE = CONFIG_DIR / "shell.json"
 
 DEFAULTS = {
     "app_theme": "win11",    # apparence de l'antivirus : "win11" ou "hacker"
+    "oobe_done": False,      # première configuration terminée
+    "keyboard": "fr",
+    "password_hash": "",
     "auto_update": True,     # vérifier les mises à jour en arrière-plan
     "update_notified": "",
     "shell": "windows",       # "windows" (par défaut) ou "hacker" (thème Sentinelle noir/blanc/bleu)

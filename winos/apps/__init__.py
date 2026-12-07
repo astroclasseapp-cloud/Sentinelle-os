@@ -9,7 +9,7 @@ NAMES = {
     "settings": "settings", "installer": "installer", "paint": "paint", "photos": "photos", "clock": "clock",
     "calendar": "calendar", "snip": "snip", "store": "programs", "updates": "updates", "disks": "disks",
     "browser": "browser", "code": "editor", "sentinelle": "securite", "media": "media", "crashscreen": "crashscreen", "notes": "notes", "todo": "todo", "weather": "weather", "sysinfo": "sysinfo",
-    "eventlog": "eventlog", "devmgr": "devmgr", "recorder": "recorder", "archive": "archive",
+    "eventlog": "eventlog", "devmgr": "devmgr", "recorder": "recorder", "archive": "archive", "oobe": "oobe",
 }
 
 

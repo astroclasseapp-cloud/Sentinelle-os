@@ -123,8 +123,11 @@ set gfxmode=1280x800x32,1280x720x32,1024x768x32,auto
 set gfxpayload=keep
 terminal_output gfxterm
 menuentry "Sentinelle OS" {
-    linux /boot/vmlinuz quiet loglevel=3 console=tty0
+    echo "Chargement du noyau Linux..."
+    linux /boot/vmlinuz loglevel=3 console=tty0 vt.global_cursor_default=0
+    echo "Chargement du disque initial (patiente quelques secondes)..."
     initrd /boot/initrd.gz
+    echo "Démarrage de Sentinelle OS..."
 }
 menuentry "Sentinelle OS (diagnostic : messages du noyau)" {
     linux /boot/vmlinuz loglevel=7 console=tty0 console=ttyS0

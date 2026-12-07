@@ -8,6 +8,8 @@ mount -t devtmpfs devtmpfs /dev
 ls /dev/fb* /dev/dri/* > /dev/kmsg 2>&1
 [ -x /bin/sn-splash ] && /bin/sn-splash 2>/dev/kmsg &
 SPLASH=$!
+progress() { echo "$1" > /progress; echo "[sentinelle] $2" > /dev/kmsg; }
+progress 10 "Démarrage du système…"
 echo "[sentinelle] noyau $(uname -r) démarré" > /dev/kmsg 2>/dev/null
 for m in loop squashfs overlay isofs sr_mod cdrom ahci sd_mod virtio_blk virtio_pci usb_storage xhci_pci ehci_pci uhci_hcd nvme; do modprobe $m 2>/dev/null; done
 
@@ -38,6 +40,7 @@ mkdir -p /ro /rw /newroot /data
 # ---- stockage persistant : un disque ext4 d'étiquette SNDATA conserve fichiers, programmes installés, réglages et mises à jour
 LOWER_IMG=/media/sentinelle/system.squashfs
 HAVE_DATA=0
+progress 25 "Recherche du support de démarrage…"
 DATA_DEV=$(findfs LABEL=SNDATA 2>/dev/null)
 if [ -z "$DATA_DEV" ]; then mdev -s 2>/dev/null; sleep 1; DATA_DEV=$(findfs LABEL=SNDATA 2>/dev/null); fi
 if [ -n "$DATA_DEV" ] && mount -t ext4 -o noatime "$DATA_DEV" /data 2>/dev/null; then
@@ -57,6 +60,7 @@ if [ -n "$DATA_DEV" ] && mount -t ext4 -o noatime "$DATA_DEV" /data 2>/dev/null;
         echo "[sentinelle] démarrage sur la version mise à jour ($(cat /data/update/version 2>/dev/null))" > /dev/kmsg
     fi
 fi
+progress 45 "Montage du système (peut être lent depuis un DVD)…"
 if ! mount -t squashfs -o loop,ro "$LOWER_IMG" /ro 2>/dev/null; then
     LOWER_IMG=/media/sentinelle/system.squashfs
     rm -f /data/update/trial /data/update/ready 2>/dev/null
@@ -69,6 +73,7 @@ else
     mkdir -p /rw/upper /rw/work
     UPPER=/rw/upper; WORK=/rw/work
 fi
+progress 70 "Préparation de l'espace de travail…"
 mount -t overlay overlay -o lowerdir=/ro,upperdir=$UPPER,workdir=$WORK /newroot || { kill $SPLASH 2>/dev/null; echo "overlay impossible"; exec sh; }
 mkdir -p /newroot/run/media /newroot/proc /newroot/sys /newroot/dev
 mount --move /media /newroot/run/media
@@ -77,4 +82,5 @@ mkdir -p /newroot/run/data
 mount --move /proc /newroot/proc
 mount --move /sys /newroot/sys
 mount --move /dev /newroot/dev
+progress 90 "Démarrage du bureau…"
 exec switch_root /newroot /sbin/sentinelle-init

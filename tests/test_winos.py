@@ -121,3 +121,23 @@ class UiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BootSplashTest(unittest.TestCase):
+    def test_bar_stays_inside_and_messages_progress(self):
+        from winos import bootsplash
+        for t in (0, 0.4, 1.1, 1.9, 5.3, 99):
+            pos = bootsplash.bar_position(t, 300, 75)
+            self.assertTrue(0 <= pos <= 225, (t, pos))
+        self.assertTrue(bootsplash.message_for(0).startswith("Démarrage"))
+        self.assertIn("Presque prêt", bootsplash.message_for(100))
+
+    def test_closes_when_ready_file_appears(self):
+        import os, tempfile, threading, time
+        from winos import bootsplash
+        ready = os.path.join(tempfile.mkdtemp(), "ready")
+        bootsplash.READY_FILE = ready
+        threading.Timer(0.6, lambda: open(ready, "w").write("1")).start()
+        t0 = time.monotonic()
+        bootsplash.run()
+        self.assertLess(time.monotonic() - t0, 5)

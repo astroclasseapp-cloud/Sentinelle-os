@@ -114,6 +114,8 @@ int main(void)
     text(&s, cx - text_width(name, scale) / 2, cy + (int)s.h / 22, name, scale, pack(&s, 235, 240, 250));
 
     int ring_y = cy + (int)s.h / 4, radius = (int)s.h / 36, dot = radius / 4 + 1;
+    int bar_w = (int)s.h / 2, bar_h = (int)s.h / 120 + 2, bar_x = cx - bar_w / 2, bar_y = ring_y + radius + dot + (int)s.h / 30;
+    int percent = 0;
     for (unsigned frame = 0; !stop; frame++) {
         rect(&s, cx - radius - dot - 2, ring_y - radius - dot - 2, 2 * (radius + dot + 2), 2 * (radius + dot + 2), pack(&s, 6, 8, 14));
         for (int k = 0; k < 8; k++) {
@@ -122,6 +124,11 @@ int main(void)
             uint8_t level = (uint8_t)(255 - age * 28);
             disc(&s, cx + (int)(radius * cos(a)), ring_y + (int)(radius * sin(a)), dot, level);
         }
+        /* barre de progression : l'initramfs écrit un pourcentage (0-100) dans /progress à chaque étape */
+        FILE *pf = fopen("/progress", "r");
+        if (pf) { int v; if (fscanf(pf, "%d", &v) == 1 && v >= 0 && v <= 100) percent = v; fclose(pf); }
+        rect(&s, bar_x, bar_y, bar_w, bar_h, pack(&s, 27, 34, 51));
+        rect(&s, bar_x, bar_y, bar_w * percent / 100, bar_h, pack(&s, 0x2b, 0x8c, 0xf0));
         struct timespec t = {0, 110000000};
         nanosleep(&t, NULL);
     }
