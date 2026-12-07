@@ -34,13 +34,46 @@ if [ -z "$MEDIA" ]; then
     echo "[sentinelle] ERREUR : média Sentinelle introuvable. Shell de secours." >&2
     exec sh
 fi
-mkdir -p /ro /rw /newroot
-mount -t squashfs -o loop,ro /media/sentinelle/system.squashfs /ro || { kill $SPLASH 2>/dev/null; echo "squashfs impossible"; exec sh; }
-mount -t tmpfs -o size=75% tmpfs /rw
-mkdir -p /rw/upper /rw/work
-mount -t overlay overlay -o lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work /newroot || { kill $SPLASH 2>/dev/null; echo "overlay impossible"; exec sh; }
+mkdir -p /ro /rw /newroot /data
+# ---- stockage persistant : un disque ext4 d'étiquette SNDATA conserve fichiers, programmes installés, réglages et mises à jour
+LOWER_IMG=/media/sentinelle/system.squashfs
+HAVE_DATA=0
+DATA_DEV=$(findfs LABEL=SNDATA 2>/dev/null)
+if [ -z "$DATA_DEV" ]; then mdev -s 2>/dev/null; sleep 1; DATA_DEV=$(findfs LABEL=SNDATA 2>/dev/null); fi
+if [ -n "$DATA_DEV" ] && mount -t ext4 -o noatime "$DATA_DEV" /data 2>/dev/null; then
+    HAVE_DATA=1
+    mkdir -p /data/overlay /data/update
+    echo "[sentinelle] stockage persistant : $DATA_DEV" > /dev/kmsg
+    if [ -f /data/overlay/reset ]; then rm -rf /data/overlay/upper /data/overlay/work /data/overlay/reset; echo "[sentinelle] réinitialisation demandée : réglages et programmes effacés" > /dev/kmsg; fi
+    mkdir -p /data/overlay/upper /data/overlay/work
+    if [ -f /data/update/trial ]; then
+        # le démarrage précédent avec la mise à jour n'a pas abouti : retour automatique à la version du média
+        mv -f /data/update/system.squashfs /data/update/system.bad 2>/dev/null
+        rm -f /data/update/trial /data/update/ready
+        echo "[sentinelle] mise à jour échouée au dernier démarrage : retour arrière" > /dev/kmsg
+    elif [ -f /data/update/ready ] && [ -f /data/update/system.squashfs ]; then
+        LOWER_IMG=/data/update/system.squashfs
+        : > /data/update/trial
+        echo "[sentinelle] démarrage sur la version mise à jour ($(cat /data/update/version 2>/dev/null))" > /dev/kmsg
+    fi
+fi
+if ! mount -t squashfs -o loop,ro "$LOWER_IMG" /ro 2>/dev/null; then
+    LOWER_IMG=/media/sentinelle/system.squashfs
+    rm -f /data/update/trial /data/update/ready 2>/dev/null
+    mount -t squashfs -o loop,ro "$LOWER_IMG" /ro || { kill $SPLASH 2>/dev/null; echo "squashfs impossible"; exec sh; }
+fi
+if [ "$HAVE_DATA" = 1 ]; then
+    UPPER=/data/overlay/upper; WORK=/data/overlay/work
+else
+    mount -t tmpfs -o size=75% tmpfs /rw
+    mkdir -p /rw/upper /rw/work
+    UPPER=/rw/upper; WORK=/rw/work
+fi
+mount -t overlay overlay -o lowerdir=/ro,upperdir=$UPPER,workdir=$WORK /newroot || { kill $SPLASH 2>/dev/null; echo "overlay impossible"; exec sh; }
 mkdir -p /newroot/run/media /newroot/proc /newroot/sys /newroot/dev
 mount --move /media /newroot/run/media
+mkdir -p /newroot/run/data
+[ "$HAVE_DATA" = 1 ] && mount --move /data /newroot/run/data
 mount --move /proc /newroot/proc
 mount --move /sys /newroot/sys
 mount --move /dev /newroot/dev

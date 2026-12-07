@@ -280,8 +280,42 @@ class Settings:
         row = self.row("Système (en mémoire vive)", f"{usage.free // 2**20} Mo libres sur {usage.total // 2**20} Mo — le système live s'exécute en RAM", "disk")
         bar = ttk.Progressbar(row.control_area, length=180, maximum=100, value=100 * (usage.total - usage.free) / max(1, usage.total))
         bar.pack()
+        self._persistent_rows()
         ui.heading(self.body, "À propos")
         self._about_rows()
+
+    def _persistent_rows(self) -> None:
+        from .. import storage
+        if storage.is_persistent():
+            free = storage.free_space()
+            row = self.row("Stockage persistant : activé", f"Tes fichiers, programmes et réglages sont conservés ({free // 2**30} Go libres sur le disque de données)", "disk")
+            ui.button(row.control_area, "Réinitialiser…", self._reset_persistent).pack()
+            return
+        row = self.row("Stockage persistant : désactivé", "Sans disque de données, tout est perdu à l'extinction. Ajoute un disque vide d'au moins 4 Go à la machine virtuelle.", "disk")
+        ui.button(row.control_area, "Configurer un disque…", self._setup_persistent).pack()
+
+    def _setup_persistent(self) -> None:
+        from .. import storage
+        candidates = [d for d in storage.list_disks() if storage.check_formattable(d) is None]
+        if not candidates:
+            messagebox.showinfo("Stockage persistant", "Aucun disque vide d'au moins 4 Go n'est disponible.\nAjoute un second disque dur virtuel à la machine, puis réessaie.")
+            return
+        disk = candidates[0]
+        if not messagebox.askyesno("Stockage persistant", f"Préparer le disque {disk.path} ({disk.human_size}) comme disque de données ?\n\nIl sera formaté : tout son contenu sera effacé."):
+            return
+        problem = storage.format_disk(disk)
+        if problem:
+            messagebox.showerror("Stockage persistant", problem)
+            return
+        messagebox.showinfo("Stockage persistant", "Disque prêt. Redémarre l'ordinateur : le système l'utilisera dès le prochain démarrage.")
+
+    def _reset_persistent(self) -> None:
+        from .. import storage
+        if messagebox.askyesno("Réinitialiser", "Effacer tous les programmes installés et réglages au prochain démarrage ?\nLes mises à jour déjà installées restent."):
+            if storage.request_reset():
+                messagebox.showinfo("Réinitialiser", "Fait : la réinitialisation aura lieu au prochain démarrage.")
+            else:
+                messagebox.showerror("Réinitialiser", "Impossible d'écrire la demande.")
 
     def _about_rows(self) -> None:
         cpu = {}

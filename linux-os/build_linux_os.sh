@@ -137,4 +137,7 @@ menuentry "Sentinelle OS (auto-diagnostic puis extinction)" {
 GRUB
 grub-mkrescue -o "$OUT" iso -volid SENTINELLE
 sha256sum "$OUT" | tee "$OUT.sha256"
+# fichiers de publication : l'ISO (nouvelle installation) et system.squashfs (mise à jour en place), avec leurs sommes SHA-256
+cp iso/sentinelle/system.squashfs "$HERE/system.squashfs"
+(cd "$HERE" && sha256sum "$(basename "$OUT")" system.squashfs > SHA256SUMS && cat SHA256SUMS)
 echo "Terminé : $OUT"

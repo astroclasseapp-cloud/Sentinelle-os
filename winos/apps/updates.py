@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from tkinter import messagebox, ttk
 
+from .. import storage
 from ..style import init_app
 
 RELEASE_FILE = Path(os.environ.get("SENTINELLE_RELEASE_FILE", "/etc/sentinelle-release"))
@@ -121,6 +122,36 @@ def download(url: str, target: Path, progress=None) -> None:
     temp.replace(target)
 
 
+def pick_system_asset(release: dict) -> dict | None:
+    """Image du système seul (system.squashfs) : c'est elle qui sert à la mise à jour en place sur le disque de données."""
+    for asset in release.get("assets", []) or []:
+        name = str(asset.get("name", "")).lower()
+        if name.endswith(".squashfs") and str(asset.get("browser_download_url", "")).startswith("https://github.com/"):
+            return asset
+    return None
+
+
+def stage_update(downloaded: Path, version: str, data_dir: Path) -> None:
+    """Installe une image déjà vérifiée : l'initramfs la prendra au prochain démarrage (marqueur « ready » écrit en dernier, donc jamais d'image à moitié copiée)."""
+    folder = data_dir / "update"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ready").unlink(missing_ok=True)
+    (folder / "trial").unlink(missing_ok=True)
+    downloaded.replace(folder / "system.squashfs")
+    (folder / "version").write_text(version + "\n")
+    (folder / "ready").write_text("1\n")
+
+
+def pending_version(data_dir: Path) -> str:
+    folder = data_dir / "update"
+    if (folder / "ready").exists() and (folder / "system.squashfs").exists():
+        try:
+            return (folder / "version").read_text().strip()
+        except OSError:
+            return "?"
+    return ""
+
+
 class Updates:
     def __init__(self) -> None:
         self.root = tk.Tk()
@@ -139,10 +170,15 @@ class Updates:
         row.pack(fill="x", padx=24, pady=14)
         self.check_btn = ttk.Button(row, text="Rechercher des mises à jour", style="Accent.TButton", command=self.check)
         self.check_btn.pack(side="left")
-        self.dl_btn = ttk.Button(row, text="Télécharger", command=self.download, state="disabled")
+        self.dl_btn = ttk.Button(row, text="Télécharger et installer", command=self.download, state="disabled")
         self.dl_btn.pack(side="left", padx=8)
-        self.iso = self.sums = None
+        self.restart_btn = ttk.Button(row, text="Redémarrer pour appliquer", command=self.restart)
+        self.iso = self.sums = self.system = None
         self.tag = ""
+        waiting = pending_version(storage.DATA_DIR)
+        if waiting:
+            self.status.configure(text=f"Version installée : {current_version()} — la version {waiting} est prête, redémarre pour l'appliquer.")
+            self.restart_btn.pack(side="left", padx=8)
 
     def _ui(self, fn) -> None:
         self.root.after(0, fn)
@@ -161,6 +197,7 @@ class Updates:
         tag = str(release.get("tag_name", ""))
         newer = is_newer(tag, current_version())
         iso, sums = pick_assets(release)
+        system = pick_system_asset(release)
 
         def show() -> None:
             self.check_btn.configure(state="normal")
@@ -168,21 +205,33 @@ class Updates:
             self.notes.insert("1.0", str(release.get("body") or "")[:4000])
             if not newer:
                 self.status.configure(text=f"Tu es à jour (version {current_version()}).")
-            elif iso is None:
+            elif iso is None and system is None:
                 self.status.configure(text=f"Version {tag} disponible, mais sans image .iso dans la release.")
             else:
-                self.iso, self.sums, self.tag = iso, sums, tag
+                self.iso, self.sums, self.system, self.tag = iso, sums, system, tag
                 self.status.configure(text=f"Nouvelle version disponible : {tag}")
                 self.dl_btn.configure(state="normal")
         self._ui(show)
 
     def download(self) -> None:
-        if self.iso is None:
+        if self.iso is None and self.system is None:
             return
         self.dl_btn.configure(state="disabled")
         threading.Thread(target=self._download, daemon=True).start()
 
+    def restart(self) -> None:
+        if messagebox.askyesno("Mises à jour", "Redémarrer maintenant pour appliquer la mise à jour ?\nEnregistre tes documents d'abord."):
+            try:
+                Path("/run/sentinelle-action").write_text("reboot\n")
+            except OSError:
+                pass
+            import subprocess
+            subprocess.Popen(["pkill", "-TERM", "-f", "Xorg"])
+
     def _download(self) -> None:
+        if self.system is not None and storage.is_persistent():
+            self._install_in_place()
+            return
         try:
             name = Path(str(self.iso["name"])).name
             target = DOWNLOAD_DIR / name
@@ -198,6 +247,30 @@ class Updates:
                 raise OSError("SHA-256 différent : fichier supprimé.")
             message = f"Image vérifiée enregistrée :\n{target}\n\nDémarre dessus (ou remplace l'ISO de ta VM) pour passer en {self.tag}."
             self._ui(lambda: (self.status.configure(text="Téléchargement vérifié ✔"), messagebox.showinfo("Mises à jour", message)))
+        except OSError as exc:
+            self._ui(lambda: (self.status.configure(text=f"Échec : {exc}"), self.dl_btn.configure(state="normal")))
+
+
+    def _install_in_place(self) -> None:
+        """Télécharge system.squashfs, vérifie son SHA-256, puis le met en place sur le disque de données."""
+        try:
+            name = "system.squashfs"
+            size = int(self.system.get("size") or 0)
+            if size and storage.free_space() < int(size * 1.3):
+                raise OSError("Pas assez de place sur le disque de données (il faut environ 1,3 fois la taille de l'image).")
+            if not self.sums:
+                raise OSError("Pas de somme SHA-256 publiée : installation refusée par sécurité.")
+            with urllib.request.urlopen(urllib.request.Request(self.sums["browser_download_url"], headers={"User-Agent": "sentinelle-os-updater"}), timeout=20) as r:
+                wanted = expected_hash(r.read(200_000).decode("utf-8", "replace"), name)
+            if wanted is None:
+                raise OSError("La somme SHA-256 de system.squashfs est absente de la release.")
+            staging = storage.DATA_DIR / "update" / "system.new"
+            download(str(self.system["browser_download_url"]), staging, lambda got, total: self._ui(lambda: self.bar.configure(value=100 * got / total if total else 0)))
+            if sha256_file(staging) != wanted:
+                staging.unlink()
+                raise OSError("SHA-256 différent : image supprimée, rien n'a été installé.")
+            stage_update(staging, self.tag, storage.DATA_DIR)
+            self._ui(lambda: (self.status.configure(text=f"Version {self.tag} installée ✔ — redémarre pour l'appliquer."), self.restart_btn.pack(side="left", padx=8)))
         except OSError as exc:
             self._ui(lambda: (self.status.configure(text=f"Échec : {exc}"), self.dl_btn.configure(state="normal")))
 

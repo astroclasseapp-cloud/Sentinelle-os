@@ -2,11 +2,22 @@ name: Construire Sentinelle OS (ISO)
 
 on:
   workflow_dispatch:        # bouton « Run workflow » dans l'onglet Actions (marche depuis un téléphone)
+    inputs:
+      version:
+        description: "Numéro de version (ex. 1.4)"
+        default: "1.4"
+      publish:
+        description: "Publier une release GitHub (ISO + system.squashfs + SHA256SUMS) pour la mise à jour automatique"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write           # nécessaire pour créer la release
 
 jobs:
   iso:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - name: Libérer de la place disque
@@ -14,10 +25,20 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android || true
           df -h /
       - name: Compiler le noyau Linux et construire l'ISO
-        run: sudo bash linux-os/build_linux_os.sh
+        run: sudo RELEASE_VERSION="${{ inputs.version }}" bash linux-os/build_linux_os.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sentinelle-os-iso
           path: |
             linux-os/sentinelle-os.iso
-            linux-os/sentinelle-os.iso.sha256
+            linux-os/system.squashfs
+            linux-os/SHA256SUMS
+      - name: Publier la release (lue par la mise à jour automatique de Sentinelle OS)
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ inputs.version }}" \
+            linux-os/sentinelle-os.iso linux-os/system.squashfs linux-os/SHA256SUMS \
+            --title "Sentinelle OS ${{ inputs.version }}" \
+            --notes "Image complète (sentinelle-os.iso) et mise à jour en place (system.squashfs). Les sommes SHA-256 sont dans SHA256SUMS."

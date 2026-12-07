@@ -89,3 +89,52 @@ class SmallLogicTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorageAndUpdateTest(unittest.TestCase):
+    LSBLK = '{"blockdevices":[{"name":"sr0","path":"/dev/sr0","size":1700000000,"type":"rom"},' \
+            '{"name":"vda","path":"/dev/vda","size":8589934592,"type":"disk","rm":false,"mountpoints":[null],"fstype":null},' \
+            '{"name":"vdb","path":"/dev/vdb","size":8589934592,"type":"disk","rm":false,"mountpoints":["/run/media"],"fstype":"iso9660"},' \
+            '{"name":"vdc","path":"/dev/vdc","size":1073741824,"type":"disk","rm":false,"mountpoints":[null],"fstype":null},' \
+            '{"name":"vdd","path":"/dev/vdd","size":8589934592,"type":"disk","rm":false,"mountpoints":[null],"fstype":"ext4","label":"SNDATA"}]}'
+
+    def test_parse_and_rules(self):
+        from winos import storage
+        disks = {d.path: d for d in storage.parse_lsblk(self.LSBLK)}
+        self.assertNotIn("/dev/sr0", disks)
+        self.assertIsNone(storage.check_formattable(disks["/dev/vda"]))
+        self.assertIn("utilisé", storage.check_formattable(disks["/dev/vdb"]))
+        self.assertIn("trop petit", storage.check_formattable(disks["/dev/vdc"]))
+        self.assertEqual(disks["/dev/vdd"].label, "SNDATA")
+        self.assertEqual(storage.parse_lsblk("pas du json"), [])
+
+    def test_format_disk_refuses_unsafe_and_calls_mkfs(self):
+        from winos import storage
+        disks = {d.path: d for d in storage.parse_lsblk(self.LSBLK)}
+        calls = []
+        class R:  # faux résultat de subprocess.run
+            returncode = 0; stdout = ""; stderr = ""
+        self.assertIsNotNone(storage.format_disk(disks["/dev/vdb"], runner=lambda *a, **k: calls.append(a)))
+        self.assertEqual(calls, [])
+        self.assertIsNone(storage.format_disk(disks["/dev/vda"], runner=lambda cmd, **k: (calls.append(cmd), R())[1]))
+        self.assertEqual(calls[0][:4], ["mkfs.ext4", "-F", "-L", "SNDATA"])
+
+    def test_stage_update_marks_ready_last(self):
+        import tempfile
+        from pathlib import Path
+        from winos.apps import updates
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            (data / "update").mkdir()
+            (data / "update" / "system.new").write_bytes(b"x")
+            self.assertEqual(updates.pending_version(data), "")
+            updates.stage_update(data / "update" / "system.new", "v2.0", data)
+            self.assertEqual(updates.pending_version(data), "v2.0")
+            self.assertFalse((data / "update" / "system.new").exists())
+
+    def test_pick_system_asset(self):
+        from winos.apps import updates
+        rel = {"assets": [{"name": "system.squashfs", "browser_download_url": "https://github.com/a/b/releases/download/v1/system.squashfs"},
+                          {"name": "evil.squashfs", "browser_download_url": "https://evil.example/x.squashfs"}]}
+        self.assertEqual(updates.pick_system_asset(rel)["name"], "system.squashfs")
+        self.assertIsNone(updates.pick_system_asset({"assets": [rel["assets"][1]]}))
