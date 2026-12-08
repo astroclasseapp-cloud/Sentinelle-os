@@ -8,7 +8,13 @@ mount -t devtmpfs devtmpfs /dev
 ls /dev/fb* /dev/dri/* > /dev/kmsg 2>&1
 [ -x /bin/sn-splash ] && /bin/sn-splash 2>/dev/kmsg &
 SPLASH=$!
-progress() { echo "$1" > /progress; echo "[sentinelle] $2" > /dev/kmsg; }
+progress() {
+    echo "$1" > /progress; echo "[sentinelle] $2" > /dev/kmsg
+    # barre de chargement en texte (visible même sans carte graphique : mode texte)
+    n=$(( $1 / 5 )); bar=""; i=0
+    while [ $i -lt 20 ]; do if [ $i -lt $n ]; then bar="$bar#"; else bar="$bar-"; fi; i=$((i+1)); done
+    printf '\r\n  Sentinelle OS  [%s] %s%%  %s\r\n' "$bar" "$1" "$2" > /dev/console 2>/dev/null
+}
 progress 10 "Démarrage du système…"
 echo "[sentinelle] noyau $(uname -r) démarré" > /dev/kmsg 2>/dev/null
 for m in loop squashfs overlay isofs sr_mod cdrom ahci sd_mod virtio_blk virtio_pci usb_storage xhci_pci ehci_pci uhci_hcd nvme; do modprobe $m 2>/dev/null; done

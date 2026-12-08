@@ -115,29 +115,36 @@ cp linux/arch/x86/boot/bzImage iso/boot/vmlinuz
 
 echo "==> 5/5 ISO bootable (BIOS + UEFI)"
 cat > iso/boot/grub/grub.cfg <<'GRUB'
-set timeout=3
+# Menu texte uniquement : fonctionne sur toutes les cartes graphiques / machines virtuelles
+set timeout=8
 set default=0
-menuentry "Sentinelle OS" {
-    echo "Chargement du noyau Linux..."
-    linux /boot/vmlinuz loglevel=3 console=tty0 vt.global_cursor_default=0
-    echo "Chargement du disque initial (patiente quelques secondes)..."
+set menu_color_normal=white/black
+set menu_color_highlight=black/light-cyan
+echo "Sentinelle OS - choisis un mode de demarrage (fleches + Entree)"
+menuentry "Sentinelle OS  (recommande : mode compatible)" {
+    echo "[1/3] Chargement du noyau Linux..."
+    linux /boot/vmlinuz nomodeset vga=791 loglevel=3 console=tty0 vt.global_cursor_default=0
+    echo "[2/3] Chargement du disque initial (quelques secondes)..."
     initrd /boot/initrd.gz
-    echo "Démarrage de Sentinelle OS..."
+    echo "[3/3] Demarrage de Sentinelle OS..."
 }
-menuentry "Sentinelle OS (mode compatible : carte graphique générique)" {
-    insmod all_video
-    set gfxmode=1024x768x32,auto
-    set gfxpayload=keep
-    echo "Chargement du noyau Linux (mode compatible)..."
-    linux /boot/vmlinuz loglevel=3 console=tty0 nomodeset vt.global_cursor_default=0
-    initrd /boot/initrd.gz
-}
-menuentry "Sentinelle OS (diagnostic : messages du noyau)" {
-    linux /boot/vmlinuz loglevel=7 console=tty0
+menuentry "Sentinelle OS  (mode texte : messages du noyau visibles)" {
+    echo "Chargement..."
+    linux /boot/vmlinuz nomodeset vga=normal loglevel=7 console=tty0
     initrd /boot/initrd.gz
 }
-menuentry "Sentinelle OS (auto-diagnostic puis extinction)" {
-    linux /boot/vmlinuz loglevel=3 console=tty0 console=ttyS0 sentinelle.selftest
+menuentry "Sentinelle OS  (mode sur : sans ACPI/APIC, ordinateur ancien ou VM capricieuse)" {
+    echo "Chargement..."
+    linux /boot/vmlinuz nomodeset vga=791 loglevel=7 console=tty0 acpi=off noapic nolapic nokaslr iommu=off clocksource=pit
+    initrd /boot/initrd.gz
+}
+menuentry "Sentinelle OS  (graphique accelere : pilotes DRM)" {
+    echo "Chargement..."
+    linux /boot/vmlinuz loglevel=3 console=tty0
+    initrd /boot/initrd.gz
+}
+menuentry "Sentinelle OS  (auto-diagnostic puis extinction)" {
+    linux /boot/vmlinuz nomodeset vga=791 loglevel=3 console=tty0 console=ttyS0 sentinelle.selftest
     initrd /boot/initrd.gz
 }
 GRUB
