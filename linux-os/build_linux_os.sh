@@ -117,11 +117,6 @@ echo "==> 5/5 ISO bootable (BIOS + UEFI)"
 cat > iso/boot/grub/grub.cfg <<'GRUB'
 set timeout=3
 set default=0
-insmod all_video
-insmod gfxterm
-set gfxmode=1280x800x32,1280x720x32,1024x768x32,auto
-set gfxpayload=keep
-terminal_output gfxterm
 menuentry "Sentinelle OS" {
     echo "Chargement du noyau Linux..."
     linux /boot/vmlinuz loglevel=3 console=tty0 vt.global_cursor_default=0
@@ -129,8 +124,16 @@ menuentry "Sentinelle OS" {
     initrd /boot/initrd.gz
     echo "Démarrage de Sentinelle OS..."
 }
+menuentry "Sentinelle OS (mode compatible : carte graphique générique)" {
+    insmod all_video
+    set gfxmode=1024x768x32,auto
+    set gfxpayload=keep
+    echo "Chargement du noyau Linux (mode compatible)..."
+    linux /boot/vmlinuz loglevel=3 console=tty0 nomodeset vt.global_cursor_default=0
+    initrd /boot/initrd.gz
+}
 menuentry "Sentinelle OS (diagnostic : messages du noyau)" {
-    linux /boot/vmlinuz loglevel=7 console=tty0 console=ttyS0
+    linux /boot/vmlinuz loglevel=7 console=tty0
     initrd /boot/initrd.gz
 }
 menuentry "Sentinelle OS (auto-diagnostic puis extinction)" {
