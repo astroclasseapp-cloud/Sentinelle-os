@@ -1,5 +1,6 @@
 #!/bin/sh
-# Réseau : DHCP (busybox udhcpc) sur chaque interface filaire. Lancé en arrière-plan par sentinelle-init.
+# Réseau : DHCP (busybox udhcpc) sur chaque interface filaire, avec attente du câble, nouvelles tentatives
+# et réglage de secours pour le réseau NAT des machines virtuelles (VirtualBox, QEMU : 10.0.2.15, passerelle 10.0.2.2, DNS 10.0.2.3).
 mkdir -p /usr/share/udhcpc
 cat > /usr/share/udhcpc/default.script <<'SCRIPT'
 #!/bin/sh
@@ -9,14 +10,45 @@ case "$1" in
   ip addr add "$ip/${mask:-24}" dev "$interface"
   [ -n "$router" ] && ip route replace default via ${router%% *} dev "$interface"
   : > /etc/resolv.conf
-  for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done;;
+  for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done
+  echo "nameserver 1.1.1.1" >> /etc/resolv.conf
+  echo "nameserver 8.8.8.8" >> /etc/resolv.conf;;
 esac
 SCRIPT
 chmod +x /usr/share/udhcpc/default.script
-for dev in /sys/class/net/*; do
-    name=$(basename "$dev")
-    [ "$name" = lo ] && continue
+
+has_route() { ip route 2>/dev/null | grep -q '^default'; }
+
+try_iface() {
+    name="$1"
     ip link set "$name" up 2>/dev/null
-    busybox udhcpc -i "$name" -s /usr/share/udhcpc/default.script -q -n -t 5 >/dev/null 2>&1 &
+    n=0
+    while [ $n -lt 15 ] && [ "$(cat "/sys/class/net/$name/carrier" 2>/dev/null)" != 1 ]; do sleep 1; n=$((n+1)); done
+    busybox udhcpc -i "$name" -s /usr/share/udhcpc/default.script -q -n -t 4 -T 3 >/dev/null 2>&1
+}
+
+connect() {
+    for dev in /sys/class/net/*; do
+        name=$(basename "$dev")
+        [ "$name" = lo ] && continue
+        try_iface "$name" && return 0
+    done
+    # DHCP indisponible : réglage de secours du réseau NAT des machines virtuelles
+    for dev in /sys/class/net/*; do
+        name=$(basename "$dev")
+        [ "$name" = lo ] && continue
+        ip addr flush dev "$name" 2>/dev/null
+        ip addr add 10.0.2.15/24 dev "$name"
+        ip route replace default via 10.0.2.2 dev "$name"
+        printf 'nameserver 10.0.2.3\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf
+        return 0
+    done
+}
+
+# réessaie tant qu'aucune route par défaut n'existe (câble branché plus tard, carte lente à démarrer…)
+tries=0
+while ! has_route && [ $tries -lt 20 ]; do
+    connect
+    has_route || sleep 5
+    tries=$((tries+1))
 done
-wait

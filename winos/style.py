@@ -188,11 +188,26 @@ class Theme:
         return style
 
 
+def _french_dialogs(root: tk.Misc) -> None:
+    """Boutons Oui/Non/Annuler/OK dans les boîtes de dialogue Tk (messagebox)."""
+    for key, text in (("Yes", "Oui"), ("No", "Non"), ("Cancel", "Annuler"), ("Retry", "Réessayer"), ("Abort", "Abandonner"), ("Ignore", "Ignorer")):
+        try:
+            root.tk.call("option", "add", "*Dialog.msg.font", "TkDefaultFont")
+            root.tk.call("::msgcat::mcset", "fr", key, text)
+        except tk.TclError:
+            pass
+    try:
+        root.tk.call("::msgcat::mclocale", "fr")
+    except tk.TclError:
+        pass
+
+
 def init_app(root: tk.Misc, title: str = "") -> Theme:
     """À appeler au début de chaque application : polices, styles et titre."""
     theme = Theme.current()
     theme.setup_fonts(root)
     theme.style_ttk(root)
+    _french_dialogs(root)
     if title and isinstance(root, (tk.Tk, tk.Toplevel)):
         root.title(title)
     return theme

@@ -473,8 +473,10 @@ class Settings:
         self.combo(row, ["Windows 11", "Hacker (Sentinelle)"], "Hacker (Sentinelle)" if self.config.get("shell") == "hacker" else "Windows 11",
                    lambda v: (self.save(shell="hacker" if v.startswith("Hacker") else "windows"), self.restart_session()))
         row = self.row("Sécurité Sentinelle", "Apparence de l'application antivirus (prend effet à sa prochaine ouverture)", "shield")
-        self.combo(row, ["Windows 11", "Hacker (terminal)"], "Hacker (terminal)" if self.config.get("app_theme") == "hacker" else "Windows 11",
-                   lambda v: self.save(app_theme="hacker" if v.startswith("Hacker") else "win11"))
+        names = {"Windows 11 (sombre)": "win11", "Windows 11 clair": "win11clair", "Aurore (violet)": "aurore",
+                 "Océan (turquoise)": "ocean", "Hacker (terminal)": "hacker"}
+        current = next((k for k, v in names.items() if v == self.config.get("app_theme", "win11")), "Windows 11 (sombre)")
+        self.combo(row, list(names), current, lambda v: self.save(app_theme=names.get(v, "win11")))
         row = self.row("Mode des couleurs", "Clair ou sombre", "photos")
         self.combo(row, ["Sombre", "Clair"], "Clair" if self.config.get("mode") == "light" else "Sombre",
                    lambda v: (self.save(mode="light" if v == "Clair" else "dark"), self.restart_session()))
